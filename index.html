@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta name="theme-color" content="#1c322d">
+<title>Trackxie | Catatan uang saku</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="192x192" href="/trackxie-192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/trackxie-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/trackxie-192.png">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header>
+<strong><img src="/trackxie-192.png" width="48" height="48" alt="">Trackxie</strong>
+<nav id="tabs" aria-label="Menu utama" hidden>
+<button data-view="dashboard">Beranda</button><button data-view="activity">Aktivitas</button>
+<button id="add" aria-label="Catat transaksi" aria-haspopup="dialog" aria-controls="actions">+</button>
+<button data-view="insights">Statistik</button><button data-view="settings">Profil</button>
+<span id="tabIndicator" aria-hidden="true"></span>
+</nav>
+<div class="tools"><span id="month"></span><button id="privacy" hidden aria-label="Sembunyikan nominal"></button></div></header>
+<main>
+<div class="split"><p id="status" class="loading" role="status">Menyiapkan catatan…</p>
+<button id="retry" hidden>Coba lagi</button>
+<button id="logoutFallback" aria-haspopup="dialog" hidden>Keluar</button>
+<button id="resolve" hidden>Tinjau perubahan lama</button></div>
+<section id="signin" hidden>
+<h1>Masuk ke Trackxie</h1>
+<p>Pakai satu akun untuk membuka catatan di HP dan laptop.</p>
+<form id="login">
+<label>Email<input type="email" required autocomplete="email" name="email" placeholder="nama@email.com"></label>
+<button>Kirim tautan masuk</button>
+<button type="button" id="google" hidden>Masuk dengan Google</button>
+<small>Akun dibuat otomatis saat pertama kali masuk.</small>
+<p id="loginMessage" role="status"></p>
+</form></section>
+<div id="dashboard" hidden>
+<section class="summary">
+<div><h1 id="totalTitle">Total uang sekarang</h1><output id="total" aria-labelledby="totalTitle"></output>
+<div class="split"><button class="text" id="opening">Atur saldo awal</button>
+<button class="text" id="walletLink">Dompet</button></div></div>
+<div class="daily"><div class="split"><h2>Anggaran hari ini</h2><button class="text" id="budgetLink" aria-label="Atur anggaran hari ini" aria-haspopup="dialog">Atur</button></div>
+<div id="daily"></div></div>
+<div class="monthly"><h2 id="netTitle">Sisa uang bulan ini</h2><output id="net" aria-labelledby="netTitle"></output>
+<div class="bar" aria-hidden="true"><div id="share"></div></div>
+<div class="split"><div><small>Pengeluaran</small><b id="spent"></b></div><div><small>Pemasukan</small><b id="earned"></b></div></div></div>
+<nav aria-label="Pintasan"><button id="expense" aria-label="Catat pengeluaran">Pengeluaran</button><button id="income" aria-label="Catat pemasukan">Pemasukan</button></nav>
+</section>
+<section class="history">
+<div class="split"><h2>Riwayat Transaksi</h2><button id="all" class="text">Lihat semua</button></div>
+<div id="empty"><p>Belum ada transaksi.</p><p>Mulai dengan saldo awal, lalu tekan + untuk mencatat.</p></div>
+<div id="rows"></div>
+<button id="loanSummary" class="text" hidden></button>
+</section></div>
+<section id="activity" hidden>
+<div class="split page-title"><h1>Aktivitas</h1><small id="count" role="status"></small></div>
+<form id="filter" role="search" aria-label="Transaksi">
+<label class="search"><input type="search" name="search" aria-label="Cari transaksi" placeholder="Cari transaksi"></label>
+<details><summary>Filter dan urutkan</summary><div class="pair">
+<label>Dari<input name="from" type="date"></label>
+<label>Sampai<input name="until" type="date"></label>
+<label>Dompet<select name="wallet"></select></label>
+<label>Kategori<select name="category"></select></label>
+<label>Jenis<select name="kind"><option value="">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option><option value="borrow">Utang</option><option value="lend">Piutang</option><option value="gopay">GoPay</option><option value="opening">Saldo awal</option></select></label>
+<label>Urutan<select name="sort"><option value="new">Terbaru</option><option value="old">Terlama</option><option value="high">Terbesar</option><option value="low">Terkecil</option></select></label>
+</div><button type="reset" class="text">Reset filter</button></details></form>
+<div id="results"></div><button id="more" class="text" hidden>Lihat lebih banyak</button>
+</section>
+<section id="insights" hidden><div class="split page-title"><h1>Statistik</h1>
+<select id="period" aria-label="Periode"><option value="week">Minggu ini</option><option value="month" selected>Bulan ini</option><option value="year">Tahun ini</option></select></div>
+<div id="analysis" aria-live="polite"></div></section>
+<section id="settings" hidden>
+<div class="split profile-title"><h1>Profil</h1><button class="text" id="logout" aria-haspopup="dialog" hidden>Keluar</button></div>
+<div class="account"><div><b id="identity"></b><small id="accountInfo"></small></div>
+<nav aria-label="Pengaturan"><button id="plan">Anggaran harian</button><button id="mask">Mode privasi</button></nav>
+</div>
+<div id="loans">
+<div class="split"><h2>Utang dan piutang</h2><button class="text" id="newLoan" aria-label="Tambah utang atau piutang" aria-haspopup="dialog">Tambah</button></div>
+<div id="loanRows"></div>
+</div>
+<div id="lists"></div>
+<h2>Data saya</h2>
+<nav aria-label="Ekspor dan cadangan">
+<button id="export">Ekspor CSV</button><button id="backup">Unduh cadangan</button>
+<button id="restore">Pulihkan data</button></nav>
+</section>
+</main>
+<footer id="storage"></footer>
+<button id="backTop" aria-label="Kembali ke atas" hidden></button>
+<div id="toast" role="status" hidden><span></span><button id="undo" hidden>Urungkan</button></div>
+<dialog id="exitDialog" aria-labelledby="exitTitle" aria-describedby="exitNote">
+<form method="dialog">
+<h2 id="exitTitle">Keluar dari Trackxie?</h2>
+<p id="exitNote">Kamu akan keluar dari aplikasi dan tab yang memakai sesi ini. Catatan tetap tersimpan di akun. Perangkat lain tetap masuk.</p>
+<nav aria-label="Konfirmasi keluar"><button type="button" id="confirmExit">Keluar</button><button id="cancelExit" autofocus>Batal</button></nav>
+</form>
+</dialog>
+<dialog id="actions" aria-labelledby="actionTitle">
+<h2 id="actionTitle">Catat cepat</h2>
+<p class="readonly" role="status" hidden>Offline. Sambungkan internet untuk menyimpan.</p>
+<form id="quick"><label>Transaksi<input id="phrase" maxlength="140" placeholder="Seblak 15rb cash" autocomplete="off" required></label>
+<p id="parseError" role="alert"></p><button>Periksa catatan</button></form>
+<nav aria-label="Pilih cara mencatat"><button id="out">Pengeluaran</button><button id="in">Pemasukan</button>
+<button id="transfer">Transfer</button><button id="loan">Utang / Piutang</button>
+<button id="receipt">Impor bukti pembayaran</button></nav>
+<button class="text" id="closeActions" aria-label="Tutup">Tutup</button>
+</dialog>
+<dialog id="manager" aria-labelledby="manageTitle">
+<form id="manage"><h2 id="manageTitle"></h2><div id="inputs"></div>
+<p role="alert" id="manageError"></p>
+<p class="readonly" role="status" hidden>Offline. Sambungkan internet untuk menyimpan.</p>
+<nav aria-label="Simpan pengaturan"><button id="confirm">Simpan</button><button type="button" id="back">Batal</button></nav></form>
+</dialog>
+<dialog id="editor" aria-labelledby="caption" aria-describedby="note">
+<form id="entry">
+<h2 id="caption"></h2><p id="note"></p>
+<label id="upload" hidden>Gambar bukti (JPG, PNG, WebP, maks. 10 MB)<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<p id="ocr" role="status"></p>
+<fieldset id="fields">
+<div id="loanFields" hidden>
+<label>Jenis<select id="loanKind"><option value="borrow">Utang · Saya meminjam</option><option value="lend">Piutang · Saya meminjamkan</option><option value="repay">Bayar utang</option><option value="collect">Terima cicilan piutang</option></select></label>
+<label id="personLabel">Nama orang<input id="person" maxlength="60" pattern=".*\S.*"></label>
+<label id="referenceLabel">Pinjaman<select id="reference"></select></label>
+<p id="remaining" role="status"></p>
+<button id="installment" type="button" hidden></button>
+</div>
+<label id="kindLabel" hidden>Jenis<select name="kind"><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option></select></label>
+<label>Nominal (Rp)<input name="amount" required type="number" step="1" inputmode="numeric" min="1" max="999999999999" placeholder="0"></label>
+<div id="shortcuts"><button type="button" data-amount="5000">5rb</button><button type="button" data-amount="10000">10rb</button><button type="button" data-amount="20000">20rb</button><button type="button" data-amount="50000">50rb</button></div>
+<div class="entry-pair">
+<label>Dompet<span class="wallet-select"><span id="fromIcon"></span><select name="wallet" required></select></span></label>
+<label id="toLabel">Ke dompet<span class="wallet-select"><span id="toIcon"></span><select name="destination"></select></span></label>
+<label id="categoryLabel">Kategori<select name="category"></select></label>
+</div>
+<label id="feeLabel">Biaya admin (Rp)<input name="fee" type="number" min="0" max="999999999999" inputmode="numeric" placeholder="0"></label>
+<label>Tanggal<input name="day" type="date" min="1900-01-01" required></label>
+<div id="loanTerms" hidden>
+<label>Jatuh tempo (opsional)<input id="due" type="date" min="1900-01-01" max="9999-12-31"></label>
+<label class="check"><input id="historical" type="checkbox">Pinjaman lama, sudah masuk saldo</label>
+</div>
+<label id="description"><span id="what"></span><input name="memo" required maxlength="80" pattern=".*\S.*"></label>
+</fieldset>
+<p id="problem" role="alert"></p>
+<p class="readonly" role="status" hidden>Offline. Sambungkan internet untuk menyimpan.</p>
+<nav aria-label="Konfirmasi"><button id="save">Simpan</button><button type="button" id="cancel">Batal</button><button type="button" id="remove" hidden>Hapus</button></nav>
+</form>
+</dialog>
+<dialog id="conflict" aria-labelledby="conflictTitle" aria-describedby="conflictNote">
+<form method="dialog">
+<h2 id="conflictTitle">Catatan berubah</h2>
+<p id="conflictNote">Perangkat lain mengubah catatan yang sama. Pilih versi yang ingin disimpan.</p>
+<b>Versi saya</b><p id="localCopy"></p>
+<b>Versi server</b><p id="remoteCopy"></p>
+<p class="readonly" role="status" hidden>Offline. Sambungkan internet untuk menyimpan.</p>
+<nav aria-label="Pilih versi"><button value="server" autofocus>Pakai server</button><button value="local">Pakai versi saya</button><button value="">Batal</button></nav>
+</form>
+</dialog>
+<script type="module" src="/src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+node_modules/
+dist/
+dist-v2/
+dist-pwa/
+.superpowers/
+.env*
+!.env.example
+*.log
+public/ocr/
+trackxie*.csv
+trackxie*.json
+transaksi-*.csv
+
+# Proyek video dan arsip lokal
+/trackxie-motion-plan/
+/trackxie-video/
+/video.7b6c0f2a.mp4
+/Codex-Wrapped-2026.zip
