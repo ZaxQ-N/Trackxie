@@ -1,6 +1,6 @@
 # Pemeriksaan Trackxie
 
-Ruang lingkup PASS di bawah adalah build lokal. Uji menggunakan angka dan gambar sintetis. Tidak ada akun produksi, koneksi bank, atau transaksi uang sungguhan. Build online dikompilasi dengan konfigurasi uji. Login, pengiriman email, Google, Realtime, dan pemasangan pada HP fisik perlu dicek dengan proyek asli sesuai [panduan](README.md).
+Ruang lingkup PASS di bawah adalah build lokal. Uji menggunakan angka dan gambar sintetis. Tidak ada akun produksi, koneksi bank, atau transaksi uang sungguhan. Build online dikompilasi dengan konfigurasi uji. Login, pengiriman email, Google, Realtime, dan pemasangan pada HP fisik perlu dicek dengan proyek asli sesuai [panduan](PANDUAN.md).
 
 ## Fungsi dan aksesibilitas
 
