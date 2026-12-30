@@ -61,17 +61,40 @@ async function pull(owner,known=-1){
   return result
 }
 
+const damaged=message=>Object.assign(Error(message),{damaged:true})
+function deviceBook(){
+  const raw=localStorage.getItem('trackxie.entries.v1')
+  try{
+    const data=validate(localData(raw===null?[]:JSON.parse(raw)))
+    return {version:0,data}
+  }catch{
+    throw damaged('Format catatan lama rusak. Data asli tetap tersimpan di perangkat ini.')
+  }
+}
+
+async function readBook(owner,allowReload=false){
+  const record=await cache(owner,'get')
+  if(record===undefined)return
+  const queue=record?.queue??[]
+  try{
+    if(!Number.isSafeInteger(record.version)||record.version<0||!Array.isArray(queue))throw Error()
+    validate(record.data)
+    return record
+  }catch{
+    // Only reload under the owner lock, without discarding pending work.
+    if(allowReload&&db&&navigator.onLine&&record?.pending==null&&Array.isArray(queue)&&!queue.length)return
+    throw damaged('Salinan catatan rusak. Jangan hapus data situs.')
+  }
+}
+
 export async function openBook(owner){
   return lock(owner,async()=>{
-    let record=await cache(owner,'get')
-    if(!record){
-      const initial=db?await pull(owner):{version:0,data:localData(JSON.parse(localStorage.getItem('trackxie.entries.v1')??'[]'))}
-      validate(initial.data)
-      initial.data.entries.sort(ordered)
-      record=initial
-      await save(owner,record)
-    }
-    return record
+    const record=await readBook(owner,true)
+    if(record)return record
+    const initial=db?await pull(owner):deviceBook()
+    initial.data.entries.sort(ordered)
+    await save(owner,initial)
+    return initial
   })
 }
 
@@ -145,7 +168,7 @@ async function publish(owner,state,changes,operationId,original,legacy=false){
 export function commit(owner,changes,original){
   return lock(owner,async()=>{
     requireOnline()
-    const state=await cache(owner,'get')
+    const state=await readBook(owner)
     if(!state)throw Error('Buka ulang akun.')
     if(state.pending)throw Object.assign(Error(uncertain),{pending:true})
     if(state.queue?.length)throw Error('Tinjau perubahan versi lama dahulu.')
@@ -155,7 +178,7 @@ export function commit(owner,changes,original){
       return saved
     }catch(error){
       if(error.state)await save(owner,error.state)
-      else if(db&&!error.pending&&(await cache(owner,'get'))?.pending)error.pending=true
+      else if(db&&!error.pending&&(await readBook(owner))?.pending)error.pending=true
       throw error
     }
   })
@@ -164,8 +187,8 @@ export function commit(owner,changes,original){
 export function clearBook(owner,logout=false){
   return lock(owner,async()=>{
     const state=await cache(owner,'get')
-    if(state?.queue?.length)throw Error('Masih ada catatan versi lama.')
-    if(state?.pending)throw Error(uncertain)
+    if(state?.queue!=null&&(!Array.isArray(state.queue)||state.queue.length))throw Error('Masih ada catatan versi lama.')
+    if(state?.pending!=null)throw Error(uncertain)
     if(logout){
       const {data}=await db.auth.getSession()
       if(data.session?.user.id!==owner)throw Error('Akun berubah.')
@@ -180,12 +203,12 @@ export function clearBook(owner,logout=false){
 }
 
 export async function sync(owner){
-  const snapshot=await cache(owner,'get')
+  const snapshot=await readBook(owner)
   if(!snapshot||!db||!navigator.onLine||snapshot.queue?.length)return snapshot
   // A suspended Android tab must not keep the write lock during an ordinary server read.
   const remote=snapshot.pending?null:await pull(owner,snapshot.version)
   return lock(owner,async()=>{
-    const state=await cache(owner,'get')
+    const state=await readBook(owner)
     if(!state||state.queue?.length||state.version!==snapshot.version)return state
     if(state.pending){
       if(!navigator.onLine)return state
@@ -194,7 +217,7 @@ export async function sync(owner){
       try{
         fresh=await publish(owner,state,op.changes,op.id,op.restore?state:null)
       }catch(error){
-        if(error.rejected)return {...await cache(owner,'get'),interrupted:true}
+        if(error.rejected)return {...await readBook(owner),interrupted:true}
         if(!error.state)throw error
         if(!error.conflicts){
           await save(owner,error.state)
@@ -216,7 +239,7 @@ export async function sync(owner){
 export function recover(owner,opId,choice){
   return lock(owner,async()=>{
     requireOnline()
-    const legacy=await cache(owner,'get')
+    const legacy=await readBook(owner)
     const op=legacy?.queue?.[0]
     if(op?.id!==opId)throw Error('Catatan lama sudah berubah. Muat ulang.')
     const changes=choice.filter(c=>tables.includes(c.table))

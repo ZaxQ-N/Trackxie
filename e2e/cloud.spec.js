@@ -231,6 +231,37 @@ test('akun, offline baca saja, balasan hilang, konflik dua perangkat dan keluar'
       }
     }))
     expect(count).toBe(0)
+    // Resume the same synthetic account with an empty cache after logout.
+    logoutFails=false
+    await p.evaluate(([key,value])=>localStorage.setItem(key,JSON.stringify(value)),[id,session])
+    await p.reload()
+    await expect(p.locator('#total')).toHaveText('Rp101.234')
+    // A damaged snapshot may be replaced from the server only when there is no pending work.
+    const cached=book=>p.evaluate(([key,book])=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('trackxie-v2')
+      open.onerror=()=>reject(open.error)
+      open.onsuccess=()=>{
+        const tx=open.result.transaction('books',book?'readwrite':'readonly')
+        const store=tx.objectStore('books'),request=book?store.put(book,key):store.get(key)
+        tx.oncomplete=()=>{open.result.close();resolve(request.result)}
+        tx.onabort=()=>reject(tx.error)
+      }
+    }),[api+':'+owner,book])
+    const writes=attempts.length
+    const damaged=await cached()
+    damaged.data.entries[0].amount=-1
+    await cached(damaged)
+    await p.reload()
+    await expect(p.locator('#total')).toHaveText('Rp101.234')
+    const pending={id:crypto.randomUUID(),changes:[],restore:false}
+    await cached({...damaged,pending})
+    await p.reload()
+    await expect(p.locator('#status')).toContainText('rusak')
+    await expect(p.locator('#dashboard')).toBeHidden()
+    await p.click('#retry')
+    await expect(p.locator('#status')).toContainText('rusak')
+    expect((await cached()).pending).toEqual(pending)
+    expect(attempts).toHaveLength(writes)
   }finally{
     for(const d of devices)await d.close()
     await sql.close()

@@ -6,6 +6,7 @@ import {change,backup,csv} from './changes.js'
 import {lists,manage} from './manage.js'
 import {$,rp,symbol,options,esc,badge,meter,dateLabel,download} from './ui.js'
 
+if('virtualKeyboard' in navigator)document.querySelector('meta[name=viewport]').content+=',interactive-widget=resizes-content'
 const form=$('entry'), modal=$('editor'), {amount,day,memo}=form.elements
 const filter=$('filter')
 const names={opening:'Saldo awal',income:'Catat pemasukan',expense:'Catat pengeluaran',gopay:'Pembayaran GoPay',transfer:'Transfer',...loanNames}
@@ -264,10 +265,13 @@ let matches=[],debounce
 function activity(){
   if(!data||view!=='activity')return
   limit=10
-  matches=filterEntries(items,Object.fromEntries(new FormData(filter)))
+  const values=Object.fromEntries(new FormData(filter))
+  const error=values.until&&values.from>values.until?'Tanggal akhir tidak boleh sebelum tanggal awal.':''
+  filter.elements.until.setCustomValidity(error)
+  matches=error?[]:filterEntries(items,values)
   const count=$('count'),label=matches.length+' transaksi'
   if(count.textContent!==label)count.textContent=label
-  $('results').textContent=matches.length?'':items.length?'Tidak ada transaksi yang cocok.':'Belum ada transaksi. Tekan + untuk mencatat.'
+  $('results').textContent=error||(matches.length?'':items.length?'Tidak ada transaksi yang cocok.':'Belum ada transaksi. Tekan + untuk mencatat.')
   appendRows($('results'),matches,limit)
   $('more').hidden=matches.length<=limit
 }
@@ -444,7 +448,7 @@ function showBook(state,changed){
   if(first)show('dashboard',null,true)
   else if(update)render(changed)
 }
-function readOnly(){return !navigator.onLine||!!book?.queue?.length||!!book?.pending||unconfirmed||Date.now()>=expires}
+function readOnly(){return !book||!navigator.onLine||!!book.queue?.length||!!book.pending||unconfirmed||Date.now()>=expires}
 function updateControls(){
   const locked=readOnly()
   for(const el of document.querySelectorAll('#add,#opening,#budgetLink,#expense,#income,#plan,#restore,#lists button,.row,#undo,#newLoan'))el.disabled=locked
@@ -501,7 +505,9 @@ async function refresh(){
     if(token===sessionId){
       if(error.pending)unconfirmed=true
       again=false
-      status(error.busy?error.message:error.message==='conflict'?'Catatan berubah di perangkat lain.':
+      if(error.damaged)book=null
+      status(error.busy||error.damaged?error.message:error.name==='QuotaExceededError'?'Penyimpanan penuh. Kosongkan ruang perangkat.':
+      error.message==='conflict'?'Catatan berubah di perangkat lain.':
       db?'Sinkronisasi belum berhasil. Cek jaringan atau versi database.':'Penyimpanan tidak tersedia. Periksa izin browser.')
     }
   }finally{
@@ -619,7 +625,14 @@ async function saveEntry(next){
     if(!next&&principal(previous.kind)){
       for(const payment of items.filter(e=>e.loan_id===previous.id))changes.push(change('entries',null,payment))
     }
-    if(await write(changes)&&token===sessionId)modal.close()
+    if(await write(changes)&&token===sessionId){
+      modal.close()
+      const row=view==='dashboard'&&next&&$('rows').querySelector('.new')
+      if(row){
+        const r=row.getBoundingClientRect(),bar=nav.getBoundingClientRect()
+        if(r.top<bar.bottom&&r.bottom>bar.top)window.scrollBy(0,r.bottom-bar.top+8)
+      }
+    }
   }catch(error){
     if(token===sessionId)$('problem').textContent=error instanceof DOMException?'Gagal menyimpan. Cek ruang penyimpanan.':error.message
   }finally{
