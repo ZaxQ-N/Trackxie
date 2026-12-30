@@ -14,7 +14,7 @@
 
 https://github.com/user-attachments/assets/0d2ea746-ccef-429a-a48e-0af2f0884c93
 
-*Trackxie dalam 29 detik · [Buka video dengan suara](https://github.com/user-attachments/assets/0d2ea746-ccef-429a-a48e-0af2f0884c93)*
+*Trackxie dalam 29 detik. Aktifkan suara di pemutar untuk mendengar efek audionya.*
 
 ## Mulai di sini
 
