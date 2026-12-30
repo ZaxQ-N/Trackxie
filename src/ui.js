@@ -15,6 +15,8 @@ export function options(select,list,first,value=select.value){
   if([...select.options].some(option=>option.value===value))select.value=value
 }
 const paths={
+  voice:'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8',
+  camera:'M3 7h5l2-3h4l2 3h5v13H3ZM16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0',
   loan:'M3 7H20L16 3M21 17H4L8 21M7 12H17',
   income:'M19 5L5 19M5 7V19H17',
   expense:'M5 19L19 5M7 5H19V17',

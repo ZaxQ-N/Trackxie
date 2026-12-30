@@ -1,9 +1,11 @@
 import {db,openBook,commit,clearBook,sync,recover,onLocalChange} from './store.js'
 import {summary,outgoing,validEntry,today,principal,isLoan,loanNames,delta} from './ledger.js'
-import {balances,brands,daily,filterEntries,quick,loanBook,maximum} from './finance.js'
+import {balances,brands,daily,filterEntries,quick,loanBook,maximum,topUp,topUpAmount,topUpPrefix} from './finance.js'
 import {renderLoans,renderLoanSummary,loanEditor} from './loans.js'
 import {change,backup,csv} from './changes.js'
 import {lists,manage} from './manage.js'
+import {spokenPhrase} from './voice.js'
+import {clearDashboard,countTo,trends} from './dashboard.js'
 import {$,rp,symbol,options,esc,badge,meter,dateLabel,download} from './ui.js'
 
 if('virtualKeyboard' in navigator)document.querySelector('meta[name=viewport]').content+=',interactive-widget=resizes-content'
@@ -13,6 +15,7 @@ const names={opening:'Saldo awal',income:'Catat pemasukan',expense:'Catat pengel
 let loans=new Map()
 let user,channel,book,data,items=[],limit=10,renderedDay,view='dashboard',masked=false
 let previous,kind,id,scanController,saving=false,syncing,again=false,toastTimer,sessionId=0
+let toppingUp=false
 let expires=Infinity,expiryTimer,unconfirmed=false
 const privacyKey=()=>'trackxie.privacy.'+user.id
 const money=n=>masked?'••••':rp(n)
@@ -24,14 +27,13 @@ let gesture=null,dragged=false
 const find=(table,key)=>data[table].find(r=>r.id===key)
 const mainWallet=()=>data.wallets.find(w=>w.main)
 const suggest=(edit=true)=>{if(edit&&readOnly()){toast('Catatan hanya bisa dibaca saat ini.');return false}if(masked){toast('Matikan mode privasi untuk melanjutkan.');return false}return true}
-function toast(message,undo,label='Urungkan'){
+function toast(message,undo){
   clearTimeout(toastTimer)
   $('toast').hidden=false
   $('toast').firstChild.textContent=message
   $('undo').hidden=!undo
-  $('undo').textContent=label
   $('undo').onclick=async()=>{
-    if(label==='Urungkan'&&!suggest())return
+    if(!suggest())return
     try{await undo()}catch{toast('Data berubah. Periksa aktivitas.')}
   }
   toastTimer=setTimeout(()=>$('toast').hidden=true,undo?5000:2800)
@@ -156,6 +158,7 @@ $('period').onchange=()=>render()
 $('privacy').onclick=$('mask').onclick=()=>{
   main.activeViewTransition?.skipTransition()
   masked=!masked
+  if(masked)clearDashboard()
   localStorage.setItem(privacyKey(),String(masked))
   render()
 }
@@ -202,12 +205,11 @@ function render(changed,first=false){
     '<small>'+budget.state+' · '+rp(budget.budget)+' per hari · '+budget.count+' hari</small>'
   const month=renderedDay.slice(0,7)
   const {total,income,expense,net,percent}=summary(items,month)
+  if(!masked)trends(data,renderedDay)
   for(const [key,value] of Object.entries({total,net,spent:expense,earned:income})){
     const el=$(key)
-    const formatted=money(value)
-    if(el.textContent===formatted) continue
-    el.textContent=formatted
-    if(!first){
+    if(masked){el.textContent=money(value);continue}
+    if(countTo(el,value,!reducedMotion.matches)&&!first){
       el.style.setProperty('--offset',key==='spent'?'-12px':'12px')
       el.classList.add('updated')
       el.onanimationend=()=>el.classList.remove('updated')
@@ -290,7 +292,53 @@ $('more').onclick=()=>{
   $('results').children[index]?.focus()
 }
 const phrase=$('phrase')
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+const voice=$('voice')
+voice.innerHTML=symbol('voice')
+voice.hidden=!Speech||!window.isSecureContext
+let listening
+function stopVoice(message=''){
+  const current=listening
+  listening=null
+  voice.setAttribute('aria-pressed','false')
+  $('voiceStatus').textContent=message
+  current?.abort()
+}
+voice.onclick=()=>{
+  if(listening)return stopVoice()
+  if(!suggest()||!confirm('Browser bisa mengirim suara ke layanan pengenal ucapan. Trackxie tidak menyimpan rekaman. Mulai mendengarkan?'))return
+  const retry='Suara belum terbaca. Coba lagi atau ketik transaksi.'
+  clearPhraseError()
+  try{
+    const mic=listening=new Speech()
+    mic.lang='id-ID'
+    mic.onresult=e=>{
+      if(listening!==mic||!e.results[0]?.isFinal)return
+      stopVoice()
+      if(!$('actions').open||document.hidden||readOnly()||masked)return
+      const text=e.results[0][0].transcript
+      try{
+        phrase.value=spokenPhrase(text)
+        $('quick').requestSubmit()
+      }catch(error){
+        if(text.length<=phrase.maxLength)phrase.value=text
+        $('parseError').textContent=error.message
+      }
+    }
+    mic.onerror=e=>{
+      if(listening===mic)stopVoice(['not-allowed','service-not-allowed'].includes(e.error)?
+        'Mikrofon tidak diizinkan. Cek izin browser atau ketik transaksi.':retry)
+    }
+    mic.onend=()=>{if(listening===mic)stopVoice(retry)}
+    voice.setAttribute('aria-pressed','true')
+    $('voiceStatus').textContent='Mendengarkan… Ketuk mikrofon lagi untuk batal.'
+    mic.start()
+  }catch{stopVoice(retry)}
+}
+$('actions').onclose=()=>stopVoice()
 function clearPhraseError(){
+  stopVoice()
+  $('parseError').textContent=''
   phrase.removeAttribute('aria-invalid')
   phrase.removeAttribute('aria-describedby')
 }
@@ -298,12 +346,12 @@ phrase.oninput=$('quick').onreset=clearPhraseError
 $('add').onclick=()=>{
   if(!suggest())return
   $('quick').reset()
-  $('parseError').textContent=''
   $('actions').showModal()
 }
 $('closeActions').onclick=()=>$('actions').close()
 $('quick').onsubmit=e=>{
   e.preventDefault()
+  stopVoice()
   try{
     const parsed=quick(phrase.value,data)
     edit(parsed.kind,null,parsed)
@@ -316,10 +364,32 @@ $('quick').onsubmit=e=>{
 $('income').onclick=$('in').onclick=()=>edit('income')
 $('expense').onclick=$('out').onclick=()=>edit('expense')
 $('receipt').onclick=()=>edit('expense',null,{receipt:true})
+const acceptedImages=$('file').accept
+const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+$('camera').hidden=!(mobile&&(navigator.standalone||matchMedia('(display-mode: standalone)').matches))
+$('camera').insertAdjacentHTML('afterbegin',symbol('camera'))
+$('camera').onclick=()=>edit('expense',null,{receipt:true,camera:true})
 $('transfer').onclick=()=>edit('transfer')
 $('shortcuts').onclick=e=>{
-  if(e.target.dataset.amount)amount.value=e.target.dataset.amount
+  if(e.target.dataset.amount){
+    amount.value=e.target.dataset.amount
+    previewTopUp()
+  }
 }
+
+function previewTopUp(){
+  $('amountLabel').textContent=toppingUp?'Total dibayar (Rp)':'Nominal (Rp)'
+  if(!toppingUp){$('topUpNote').textContent='';return}
+  const fields=form.elements
+  const target=find('wallets',fields.destination.value)
+  const fee=Number(fields.fee.value)
+  $('topUpNote').textContent=!target?'Pilih dompet tujuan.':
+    !amount.value?'Masukkan total yang dibayar, termasuk admin.':
+    !amount.validity.valid||!fields.fee.validity.valid?'Periksa total dan biaya admin.':
+    fee>=amount.valueAsNumber?'Total top up harus lebih besar dari biaya admin.':
+    target.name+' menerima '+rp(amount.valueAsNumber-fee)+'. Hanya biaya admin yang dihitung sebagai pengeluaran.'
+}
+amount.oninput=form.elements.fee.oninput=previewTopUp
 
 function edit(type,row,prefill={}){
   if(!suggest())return
@@ -337,20 +407,20 @@ function edit(type,row,prefill={}){
   $('toLabel').hidden=$('feeLabel').hidden=!transfer
   fields.destination.required=transfer
   fields.fee.disabled=!transfer
-  fields.fee.value=row?.fee||''
+  fields.fee.value=(row?.fee??prefill.fee)||''
   const updateDestination=()=>options(fields.destination,wallets.filter(w=>w.id!==fields.wallet.value),'Pilih tujuan',fields.destination.value)
   const walletIcons=()=>{
     for(const [id,field] of [['fromIcon',fields.wallet],['toIcon',fields.destination]]){
       $(id).innerHTML=field.value?badge(find('wallets',field.value)):''
     }
   }
-  fields.wallet.onchange=()=>{updateDestination();walletIcons()}
-  fields.destination.onchange=walletIcons
+  fields.wallet.onchange=()=>{updateDestination();walletIcons();previewTopUp()}
+  fields.destination.onchange=()=>{walletIcons();previewTopUp()}
   updateDestination()
-  fields.destination.value=row?.destination||''
+  fields.destination.value=row?.destination??prefill.destination??''
   walletIcons()
   $('categoryLabel').hidden=transfer||start||loan
-  $('kindLabel').hidden=loan||!prefill.kind
+  $('kindLabel').hidden=loan||transfer||!prefill.kind
   fields.kind.value=type
   function updateKind(){
     kind=fields.kind.value||type
@@ -367,6 +437,9 @@ function edit(type,row,prefill={}){
     importing?'Gambar dibaca di perangkat ini. Hanya rincian yang kamu simpan yang masuk ke catatan.':''
   $('problem').textContent=$('ocr').textContent=''
   $('upload').hidden=!importing
+  $('file').accept=prefill.camera?'image/*':acceptedImages
+  if(prefill.camera)$('file').setAttribute('capture','environment')
+  else $('file').removeAttribute('capture')
   $('file').required=importing
   $('file').disabled=!importing
   $('fields').disabled=importing
@@ -381,11 +454,47 @@ function edit(type,row,prefill={}){
   $('description').hidden=start
   memo.value=row?.memo??prefill.memo??(start?'Saldo awal':transfer?'Transfer':'')
   memo.required=!loan
+  toppingUp=transfer&&topUpPrefix.test(memo.value)
+  if(toppingUp){
+    amount.value=amount.valueAsNumber+Number(fields.fee.value)
+    if(!row)$('caption').textContent='Top up'
+  }
+  memo.setCustomValidity('')
+  memo.oninput=null
+  previewTopUp()
+  if(!row&&!transfer&&!loan&&!start){
+    memo.oninput=()=>{
+      let top
+      memo.setCustomValidity('')
+      $('problem').textContent=''
+      try{if(outgoing(kind))top=topUp(memo.value,data)}
+      catch(error){
+        memo.setCustomValidity(error.message)
+        $('problem').textContent=error.message
+      }
+      toppingUp=!!top
+      if(!importing)$('caption').textContent=top?'Top up':names[kind]
+      $('categoryLabel').hidden=fields.destination.required=!!top
+      $('toLabel').hidden=$('feeLabel').hidden=fields.fee.disabled=!top
+      if(top){
+        if(top.gross)amount.value=top.gross
+        if(top.fee!==undefined)fields.fee.value=top.fee
+        if(top.wallet)fields.wallet.value=top.wallet
+        if(fields.wallet.value===top.destination)fields.wallet.value=''
+        updateDestination()
+        fields.destination.value=top.destination
+        walletIcons()
+      }else fields.fee.value=''
+      previewTopUp()
+    }
+    fields.kind.onchange=()=>{updateKind();memo.oninput()}
+  }
   $('loanFields').hidden=$('loanTerms').hidden=!loan
   for(const el of [$('person'),$('reference'),$('due')])el.disabled=!loan
   if(loan)loanEditor(loans,type,row,prefill,edit)
   modal.showModal()
   modal.scrollTop=0
+  if(prefill.camera)$('file').click()
 }
 $('cancel').onclick=()=>modal.close()
 modal.oncancel=e=>{if(saving)e.preventDefault()}
@@ -402,6 +511,7 @@ $('file').onchange=async()=>{
   fields.wallet.value=mainWallet().id
   fields.wallet.onchange()
   amount.value=day.value=memo.value=$('problem').textContent=$('ocr').textContent=''
+  memo.oninput()
   if(!file)return
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10485760){
     $('problem').textContent='Pilih JPG, PNG, atau WebP hingga 10 MB.'
@@ -425,6 +535,11 @@ $('file').onchange=async()=>{
     amount.value=result.amount
     day.value=result.day<=today()?result.day:''
     memo.value=result.memo
+    memo.oninput()
+    if(toppingUp&&result.fee){
+      fields.fee.value=result.fee
+      previewTopUp()
+    }
     const missing=[!amount.value&&'nominal',!day.value&&'tanggal',!fields.wallet.value&&'dompet',!memo.value&&'keterangan'].filter(Boolean)
     const message=missing.length?'Lengkapi '+missing.join(', ')+'.':'Periksa nominal, tanggal dan dompet sebelum menyimpan.'
     $('ocr').textContent=(result.fee?'Biaya terdeteksi '+rp(result.fee)+'. Cek total akhir. ':'')+message
@@ -445,12 +560,17 @@ function showBook(state,changed){
   $('status').classList.remove('loading')
   $('logoutFallback').hidden=true
   $('tabs').hidden=$('privacy').hidden=false
-  if(first)show('dashboard',null,true)
+  if(first){
+    const resume=history.state?.trackxieView
+    if(resume)history.replaceState({...history.state,trackxieView:null},'')
+    show(tabs.some(tab=>tab.dataset.view===resume)?resume:'dashboard',null,true)
+  }
   else if(update)render(changed)
 }
 function readOnly(){return !book||!navigator.onLine||!!book.queue?.length||!!book.pending||unconfirmed||Date.now()>=expires}
 function updateControls(){
   const locked=readOnly()
+  if(locked&&listening)stopVoice()
   for(const el of document.querySelectorAll('#add,#opening,#budgetLink,#expense,#income,#plan,#restore,#lists button,.row,#undo,#newLoan'))el.disabled=locked
   for(const id of ['inputs','fields','upload','quick'])$(id).inert=locked
   for(const el of document.querySelectorAll('#actions nav button,#confirm,#remove'))el.disabled=locked||saving
@@ -660,7 +780,23 @@ form.onsubmit=e=>{
     $('problem').textContent='Cek nominal, tanggal dan keterangan.'
     return
   }
-  if(!previous && !$('upload').hidden && items.some(row=>outgoing(row.kind)&&row.day===next.day&&row.amount===next.amount)
+  const gross=next.amount
+  if(toppingUp){
+    next.fee=Number(fields.fee.value)
+    try{next.amount=topUpAmount(gross,next.fee)}
+    catch(error){$('problem').textContent=error.message;return}
+    next.kind='transfer'
+    next.category=null
+    next.destination=fields.destination.value
+    const target=find('wallets',next.destination)
+    if(!target||next.wallet===next.destination){
+      $('problem').textContent='Pilih dua dompet berbeda.'
+      return
+    }
+    if(!previous||previous.destination!==next.destination)next.memo='Top up '+target.name
+  }
+  if(!previous && !$('upload').hidden && items.some(row=>row.day===next.day&&(outgoing(row.kind)&&row.amount===gross||
+    toppingUp&&row.kind==='transfer'&&row.destination===next.destination&&row.amount+row.fee===gross))
     && !confirm('Ada pembayaran dengan nominal dan tanggal yang sama. Tetap simpan?'))return
   saveEntry(next)
 }
@@ -736,6 +872,11 @@ function session(account,locked=false){
   if(user!==undefined && user?.id===account?.id)return
   main.activeViewTransition?.skipTransition()
   sessionId++
+  clearDashboard()
+  toppingUp=false
+  $('topUpNote').textContent=''
+  memo.oninput=null
+  memo.setCustomValidity('')
   if(channel)db.removeChannel(channel)
   channel=null
   if(user&&db&&!locked)clearBook(user.id).catch(()=>{})
@@ -830,7 +971,10 @@ onLocalChange(owner=>{
 })
 window.addEventListener('online',()=>db?verifySession():refresh())
 window.addEventListener('offline',()=>{if(user)status()})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)db?verifySession():refresh()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)stopVoice()
+  else db?verifySession():refresh()
+})
 window.addEventListener('pageshow',event=>{if(event.persisted&&db)verifySession()})
 let lastCheck=0
 setInterval(()=>{
@@ -842,37 +986,38 @@ setInterval(()=>{
 },15000)
 if(import.meta.env.PROD&&'serviceWorker' in navigator){
   const sw=navigator.serviceWorker
-  let updating=false
-  const busy=()=>saving||unconfirmed||book?.pending||!!document.querySelector('dialog[open]')||
-    (!$('signin').hidden&&!!$('login').elements.email.value)
-  function offer(worker){
-    if(!worker||worker.state!=='installed'||!sw.controller)return
-    if(busy()||!$('toast').hidden||document.hidden){
-      setTimeout(()=>offer(worker),3000)
+  let controller=sw.controller,reloadTimer
+  function reloadWhenReady(){
+    clearTimeout(reloadTimer)
+    if(document.hidden||!navigator.onLine)return
+    if(saving||syncing||unconfirmed||book?.pending||book?.queue?.length||!$('toast').hidden||
+      document.querySelector('dialog[open]')||document.activeElement?.closest('input,select,textarea')||
+      (!$('signin').hidden&&($('login').elements.email.value||$('google').disabled))||
+      /[?#&](code|error|error_description|access_token)=/.test(location.href)){
+      reloadTimer=setTimeout(reloadWhenReady,1500)
       return
     }
-    toast('Versi baru tersedia.',()=>{
-      if(busy())return
-      updating=true
-      worker.postMessage('activate')
-    },'Muat ulang')
+    if(book)history.replaceState({...history.state,trackxieView:view},'')
+    location.reload()
   }
-  sw.addEventListener('message',e=>{
-    if(e.data==='other-tabs'){
-      updating=false
-      toast('Tutup tab Trackxie lainnya lalu buka ulang.')
-    }
-  })
   sw.addEventListener('controllerchange',()=>{
-    if(updating&&!busy())location.reload()
+    // The first install claims the current page without changing its version.
+    controller??=sw.controller
+    if(sw.controller&&controller!==sw.controller)reloadWhenReady()
   })
   sw.register('/sw.js').then(reg=>{
-    offer(reg.waiting)
+    function checkUpdate(){
+      if(document.hidden||!navigator.onLine)return
+      if(sw.controller&&controller!==sw.controller)reloadWhenReady()
+      else if(!reg.installing)reg.update().catch(()=>{})
+    }
+    document.addEventListener('visibilitychange',checkUpdate)
+    window.addEventListener('online',checkUpdate)
+    setInterval(checkUpdate,15*60*1000)
     const watch=()=>{
       const worker=reg.installing
       if(!worker)return
       worker.onstatechange=()=>{
-        if(worker.state==='installed')offer(worker)
         if(worker.state==='redundant'&&!reg.active)toast('Akses offline belum tersedia. Periksa ruang penyimpanan.')
       }
     }

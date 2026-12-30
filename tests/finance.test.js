@@ -4,6 +4,8 @@ import {balances,daily,localData,filterEntries,quick,validate,nextMonth} from '.
 import {summary,today} from '../src/ledger.js'
 import {insights} from '../src/insights.js'
 import {change,apply,restore,backup,csv} from '../src/changes.js'
+import {spokenPhrase} from '../src/voice.js'
+import {receiptDetails} from '../src/receipts.js'
 
 const day='2025-01-02'
 const uid=()=>crypto.randomUUID()
@@ -17,6 +19,44 @@ function example(){
   return validate(data)
 }
 const add=(data,kind,amount,extra={})=>change('entries',{...data.entries[0],...entry(kind,amount),category:null,destination:null,fee:0,...extra})
+
+test('Top up memindahkan saldo bersih, hanya admin masuk anggaran dan statistik',()=>{
+  const book=example(),[cash,gopay,bca]=book.wallets
+  const input='TopUp Gopay sebesar 100k menggunakan tunai'
+  const parsed=quick(input,book,day)
+  assert.deepEqual(quick(input+'.',book,day),parsed)
+  assert.deepEqual(parsed,{kind:'transfer',wallet:cash.id,destination:gopay.id,amount:100000,fee:0,category:null,day,memo:'Top up GoPay'})
+  const expected={...parsed,amount:98000,fee:2000}
+  for(const text of [input+' admin 2k','isi saldo go pay Rp100.000, biaya admin Rp2.000 dari cash',
+    spokenPhrase('top up gopay seratus ribu pakai tunai admin dua ribu')]){
+    assert.deepEqual(quick(text,book,day),expected,text)
+  }
+  assert.equal(quick('top-up GoPay 100rb via BCA',book,day).wallet,bca.id)
+  assert.equal(quick('Topup game 100k pakai GoPay',book,day).kind,'expense')
+  assert.equal(quick('Topup GoPay buat teman 100k',book,day).kind,'expense')
+  const row=add(book,'transfer',expected.amount,expected)
+  const updated=apply(book,[row])
+  const sums=balances(updated)
+  assert.equal(sums.wallets.get(cash.id),100000n)
+  assert.equal(sums.wallets.get(gopay.id),98000n)
+  assert.equal(sums.total,198000n)
+  assert.deepEqual(insights(updated,'month',day).distribution,[['fee',2000n]])
+  updated.budgets=[{payday:'2025-01-10',reserve:0}]
+  assert.equal(daily(updated,day).spent,2000n)
+  const receipt=receiptDetails('Top Up GoPay\nTotal Rp100.000\nBiaya admin Rp2.000\nMetode pembayaran: Tunai')
+  assert.deepEqual([receipt.memo,receipt.amount,receipt.fee,receipt.provider],['Top up GoPay',100000,2000,'tunai'])
+})
+
+test('Top up ambigu, dompet sama dan biaya berlebih ditolak',()=>{
+  const book=example()
+  for(const text of ['top up GoPay 100k dari GoPay','isi saldo GoPay 10rb admin 10rb','topup gopay 100k admin 101k',
+    'topup gopay admin 2k','topup gopay 100k admin -1','topup gopay 100k admin 2k admin 3k',
+    'topup gopay 10k 20k','topup gopay 100k via ovo','topup gopay 100k via BCA tunai']){
+    assert.throws(()=>quick(text,book,day),undefined,text)
+  }
+  book.wallets[1].archived=true
+  assert.throws(()=>quick('topup gopay 100k',book,day),/tujuan/)
+})
 
 test('transfer, biaya, edit dan hapus memakai satu saldo',()=>{
   const data=example(),[a,b]=data.wallets

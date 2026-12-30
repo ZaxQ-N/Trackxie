@@ -75,7 +75,7 @@ Lanjut hanya bila semua perintah berhasil. Tes browser memakai Chrome dengan Sup
 
 ## 5. Cek sinkronisasi dan data
 
-Pembaruan PWA memakai database V2.1 yang sama. Tidak ada migrasi baru setelah 003. Selesaikan transaksi di tab lama, tutup semua jendela Trackxie dan buka lagi setelah deploy. Pembaruan berikutnya bisa dimuat lewat notifikasi saat formulir sudah ditutup. Jika perlu rollback, pilih deploy Netlify V2.1 terakhir yang kompatibel setelah semua perubahan terkonfirmasi.
+Pembaruan PWA memakai database V2.1 yang sama. Tidak ada migrasi baru setelah 003. Untuk beralih dari versi dengan tombol **Muat ulang**, selesaikan transaksi di tab lama lalu tutup dan buka kembali aplikasi sekali. Setelah itu, tiap tab memuat versi baru otomatis saat aman. Aplikasi memeriksa pembaruan ketika kembali aktif, saat koneksi pulih, dan setiap 15 menit selama terlihat dan online. Jika perlu rollback, pilih deploy Netlify V2.1 terakhir yang kompatibel setelah semua perubahan terkonfirmasi.
 
 - Google dan email menggunakan [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow). Selesaikan login di browser atau aplikasi yang memulainya. Jika tautan lama gagal atau terbuka di browser berbeda, mulai ulang login. Jangan membagikan URL callback. Gunakan satu akun yang sama dan login terpisah di setiap perangkat.
 - Catatan offline hanya bisa dibaca selama sesi aktif. Saat sesi habis, sambungkan internet untuk memeriksa sesi.

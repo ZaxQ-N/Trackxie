@@ -159,6 +159,65 @@ export function filterEntries(rows,f){
 const walletAliases=new Map([['gpy','gopay'],['gpay','gopay'],['go-pay','gopay'],['go pay','gopay'],['spay','shopeepay'],['shopee pay','shopeepay']])
 const known=['cash','tunai','gopay','bca','bri','bni','mandiri','dana','ovo','shopeepay',...walletAliases.keys()]
 const rupiah={seceng:1000,noceng:2000,goceng:5000,ceban:10000,goban:50000}
+const pricePattern=/\b(?:rp\.?\s*)?(\d[\d.,]*)(?:\s*(ribu|rebu|rbu|juta|rb|jt|k))?\b/gi
+function priceValue(num,unit){
+  const factor=!unit?1:/^j/i.test(unit)?1000000:1000
+  let amount
+  if(factor===1&&/^\d{1,3}(?:\.\d{3})+(?:,00)?$/.test(num))amount=Number(num.replace(',00','').replaceAll('.',''))
+  else if(/^\d+$/.test(num)||factor===1&&/^\d+,00$/.test(num))amount=Number(num.replace(',00',''))*factor
+  else if(factor>1&&/^\d+[.,]\d{1,2}$/.test(num))amount=Math.round(Number(num.replace(',','.'))*factor)
+  check(money(amount),'Nominal belum jelas. Coba 15000 atau 15rb.')
+  return amount
+}
+
+const walletNames=data=>[...new Set([...data.wallets.map(w=>w.name.toLowerCase()),...known])].sort((a,b)=>b.length-a.length)
+function walletFor(data,token){
+  const name=data.wallets.some(w=>w.name.toLowerCase()===token)?token:walletAliases.get(token)??token
+  const active=data.wallets.filter(w=>!w.archived)
+  const named=active.filter(w=>w.name.toLowerCase()===name)
+  const matched=named.length?named:active.filter(w=>['cash','tunai'].includes(name)?w.kind==='Cash':w.icon===name)
+  check(matched.length<=1,'Pilih dompet di formulir manual.')
+  return matched[0]
+}
+
+export const topUpPrefix=/^(?:top[ -]?up(?: saldo)?|isi (?:ulang )?saldo)\s+(?:ke\s+)?/i
+export function topUp(text,data){
+  const phrase=text.trim().replace(/[.!?]+$/,'').replace(/\s+/g,' ').toLowerCase()
+  if(!topUpPrefix.test(phrase))return
+  const rest=phrase.replace(topUpPrefix,'')
+  const names=walletNames(data)
+  const target=names.find(n=>rest===n||rest.startsWith(n+' ')||rest.startsWith(n+','))
+  if(!target)return
+  const tail=rest.slice(target.length).replace(/\b(?:fee|adminnya|administrasi)\b/g,'admin')
+  if(/\b(?:buat|untuk|teman|orang lain)\b/.test(tail))return
+  const to=walletFor(data,target)
+  check(to,'Tambahkan atau aktifkan dompet tujuan di Profil dahulu.')
+  let gross,fee
+  const remaining=tail.replace(pricePattern,(_,num,unit,offset)=>{
+    const value=priceValue(num,unit)
+    if(/\badmin\s*(?:sebesar|[:=])?\s*$/.test(tail.slice(0,offset))){
+      check(fee===undefined,'Masukkan satu biaya admin.')
+      fee=value
+    }else{
+      check(gross===undefined&&value>0,'Masukkan satu total top up.')
+      gross=value
+    }
+    return ' '
+  })
+  if(/\badmin\b/.test(remaining))check(fee!==undefined,'Periksa biaya admin.')
+  const source=remaining.replace(/\b(?:(?:biaya )?admin|sebesar|total|termasuk|potong|dipotong|dengan|dan)\b|[,:=]/g,' ')
+    .trim().replace(/^(?:menggunakan|pakai|pake|via|dari|dr|lewat)\s+/,'').trim().replace(/\s+/g,' ')
+  check(!source||names.includes(source),'Periksa nominal dan dompet asal top up.')
+  const from=source?walletFor(data,source):null
+  check(!source||from,'Pilih dompet asal yang aktif.')
+  check(from!==to,'Pilih dua dompet berbeda.')
+  return {destination:to.id,wallet:from?.id,gross,fee,memo:'Top up '+to.name}
+}
+
+export function topUpAmount(gross,fee){
+  check(money(gross)&&money(fee)&&gross>fee,'Total top up harus lebih besar dari biaya admin.')
+  return gross-fee
+}
 
 export function quick(text,data,day=today()){
   let memo=text.trim().replace(/\s+/g,' ')
@@ -174,23 +233,25 @@ export function quick(text,data,day=today()){
       check(validDate(day)&&day<=today(),'Periksa tanggal transaksi.')
     }
   }
-  const wallets=data.wallets.filter(w=>!w.archived)
-  let wallet=wallets.find(w=>w.main)
+  let wallet=data.wallets.find(w=>w.main)
+  const top=topUp(memo,data)
+  if(top){
+    const {destination,gross,fee=0,memo}=top
+    check(gross,'Masukkan total top up.')
+    return {kind:'transfer',wallet:top.wallet??(wallet.id===destination?'':wallet.id),destination,
+      amount:topUpAmount(gross,fee),fee,memo,day,category:null}
+  }
   const tokens=memo.trim().split(/\s+/)
-  const names=[...new Set([...data.wallets.map(w=>w.name.toLowerCase()),...known])].sort((a,b)=>b.length-a.length)
+  const names=walletNames(data)
   let mentioned=false
   for(let i=0;i<tokens.length;i++){
     const rest=tokens.slice(i).join(' ').toLowerCase()+' '
     const token=names.find(n=>rest.startsWith(n)&&/^[.,!?]? /.test(rest.slice(n.length)))
     if(!token)continue
-    const name=data.wallets.some(w=>w.name.toLowerCase()===token)?token:walletAliases.get(token)??token
-    if(name==='mandiri'&&/^(ujian|belajar|jalur)$/i.test(tokens[i-1]))continue
+    if(token==='mandiri'&&/^(ujian|belajar|jalur)$/i.test(tokens[i-1]))continue
     check(!mentioned,'Ada lebih dari satu dompet. Gunakan formulir transfer atau pilih satu dompet.')
     mentioned=true
-    const named=wallets.filter(w=>w.name.toLowerCase()===name)
-    const matched=named.length?named:wallets.filter(w=>['cash','tunai'].includes(name)?w.kind==='Cash':w.icon===name)
-    check(matched.length<=1,'Pilih dompet di formulir manual.')
-    wallet=matched[0]
+    wallet=walletFor(data,token)
     const prefix=i>0&&/^(pakai|pake|pke|pakek|pk|pki|via|dari|dr)$/i.test(tokens[i-1])?1:0
     tokens.splice(i-prefix,token.split(' ').length+prefix)
     i-=1+prefix
@@ -200,7 +261,7 @@ export function quick(text,data,day=today()){
     .replace(/\b(seceng|noceng|goceng|ceban|goban)\b/gi,word=>'Rp'+rupiah[word.toLowerCase()])
   // A malformed price must not turn the item count into the amount.
   check(!/\d\s*(?:kk+|rbb+|jtt+|o[\do]*(?:rb|k|jt))\b/i.test(memo),'Periksa kembali nominalnya.')
-  const prices=[...memo.matchAll(/\b(?:rp\.?\s*)?(\d[\d.,]*)(?:\s*(ribu|rebu|rbu|juta|rb|jt|k))?\b/gi)]
+  const prices=[...memo.matchAll(pricePattern)]
     .filter(m=>!/\b(?:(?:bp|revvo) 92|pertamax green 95)$/i.test(memo.slice(0,m.index+m[0].length)))
   // A bare count before the item is distinct from one explicitly marked price.
   if(prices.length===2){
@@ -212,12 +273,8 @@ export function quick(text,data,day=today()){
   }
   check(prices.length===1&&!/[-+]\s*(?:rp\.?\s*)?\d/i.test(memo),'Masukkan tepat satu nominal.')
   const [raw,num,unit]=prices[0]
-  const factor=!unit?1:/^j/i.test(unit)?1000000:1000
-  let amount
-  if(factor===1&&/^\d{1,3}(?:\.\d{3})+(?:,00)?$/.test(num))amount=Number(num.replace(',00','').replaceAll('.',''))
-  else if(/^\d+$/.test(num)||factor===1&&/^\d+,00$/.test(num))amount=Number(num.replace(',00',''))*factor
-  else if(factor>1&&/^\d+[.,]\d{1,2}$/.test(num))amount=Math.round(Number(num.replace(',','.'))*factor)
-  check(money(amount)&&amount>0,'Nominal belum jelas. Coba 15000 atau 15rb.')
+  const amount=priceValue(num,unit)
+  check(amount>0,'Nominal belum jelas. Coba 15000 atau 15rb.')
   memo=(memo.slice(0,prices[0].index)+memo.slice(prices[0].index+raw.length).replace(/^[,.](?=\s|$)/,'')).trim().replace(/\s+/g,' ').replace(/\s+total$/i,'')
   const loan=quickLoan(memo)
   if(loan)return {...loan,amount,day,wallet:wallet?.id??'',category:null,memo:''}

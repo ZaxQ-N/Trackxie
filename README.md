@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/0d2ea746-ccef-429a-a48e-0af2f0884c93
 3. Tekan **+**, ketik `Seblak 15rb cash`, lalu pilih **Periksa catatan**. Cek hasilnya dan tekan **Simpan**.
 4. Di **Beranda → Anggaran hari ini**, pilih **Atur**. Masukkan tanggal uang saku berikutnya dan dana yang ingin kamu sisihkan.
 
-## Tiga cara mencatat
+## Cara mencatat transaksi
 
 ### Catat cepat
 
@@ -38,11 +38,20 @@ Ketik satu transaksi dengan bahasa sehari-hari. Trackxie membaca nominal, jenis 
 | `ojol ke kampus 15k kemarin` | Transportasi · Rp15.000, tanggal kemarin |
 | `beli buku 45rb` | Pendidikan · Rp45.000 |
 | `uang saku 500k` | Pemasukan · Rp500.000 |
+| `Top up GoPay 100k pakai tunai admin 2k` | Tunai berkurang Rp100.000 · GoPay bertambah Rp98.000 |
 | `bayar utang Budi 25k` | Pembayaran Rp25.000 untuk utang ke Budi |
 
 Tanpa tanggal atau nama dompet, Trackxie memakai hari ini dan dompet utama. Kamu bisa menulis `25.000`, `25rb`, `25 ribu`, atau `25k`. Kalau nominalnya ambigu, perjelas jumlahnya dulu. Pengenalan kata memakai [kamus bahasa Indonesia](./Kamus-Pengeluaran-Indonesia-Trackxie.html) dan aturan lokal.
 
-### Impor bukti pembayaran
+### Catat dengan suara
+
+Tekan **+**, ketuk mikrofon, lalu setujui penggunaan suara. Coba ucapkan “Seblak lima belas ribu tunai kemarin”. Trackxie membuka formulir berisi hasilnya. Periksa nominal, tanggal, dan dompet sebelum menekan **Simpan**. Ketuk mikrofon lagi untuk membatalkan saat aplikasi masih mendengarkan.
+
+Mikrofon muncul di browser yang mendukung pengenalan suara. Browser bisa mengirim audio ke layanan pengenal ucapan. Trackxie tidak menyimpan rekaman. Jika mikrofon tidak tersedia atau izin ditolak, kamu tetap bisa mengetik.
+
+### Foto struk atau impor bukti pembayaran
+
+Di Android atau iPhone, buka Trackxie yang sudah dipasang dari layar utama. Pilih **+ → Foto struk** untuk membuka kamera. Pastikan tanggal dan total terbaca jelas.
 
 Pilih **+ → Impor bukti pembayaran**. Gunakan satu foto struk atau tangkapan layar pembayaran berhasil dari bank, QRIS, dompet digital, atau marketplace. Format yang diterima JPG, PNG, dan WebP hingga 10 MB.
 
@@ -64,6 +73,14 @@ Pilih **Pengeluaran** atau **Pemasukan** lewat tombol **+**. Isi nominal, tangga
 
 Misalnya, kamu mulai dengan Rp250.000, menerima Rp50.000, lalu membeli kopi Rp12.500. **Total uangmu Rp287.500**. Jika hanya ada dua transaksi itu bulan ini, **sisa bulan ini Rp37.500**. Selisihnya berasal dari saldo awal.
 
+### Tren pemasukan dan pengeluaran
+
+Angka saldo, pemasukan, pengeluaran, dan sisa bulan ini bergerak saat nilainya berubah. Trackxie mengikuti pengaturan pengurangan gerakan di perangkatmu.
+
+- Ketuk atau geser grafik kecil di bawah **Pengeluaran** dan **Pemasukan** untuk melihat tanggal dan nominal harian. Di laptop, arahkan kursor atau gunakan Tab lalu tombol panah.
+- Persentase di atas grafik membandingkan jumlah hari yang sama. Pada 10 Maret, misalnya, Trackxie membandingkan 1–10 Maret dengan 1–10 Februari. Tanda **—** berarti belum ada nilai pembanding di atas nol.
+- Persentase di samping nama kategori menunjukkan porsinya dari seluruh pengeluaran bulan ini. Mode privasi menyembunyikan grafik dan rinciannya.
+
 ### Berapa yang bisa dipakai hari ini?
 
 Di **Profil → Anggaran harian**, pilih periode mingguan, bulanan, atau tanggal sendiri. Trackxie menyisihkan dana cadangan dari perhitungan lalu membagi dana bebas awal hari dengan jumlah hari yang tersisa, termasuk hari ini sampai sehari sebelum uang saku berikutnya.
@@ -75,10 +92,18 @@ Saat pemakaian mencapai 80%, status berubah menjadi **Mendekati batas**. Jika be
 ## Dompet, transfer, dan pinjaman
 
 - **Dompet.** Pisahkan uang tunai, bank, dompet digital, atau dompet buatan sendiri. Pilih nama, warna, dan ikon, termasuk GoPay dan BNI. Arsipkan dompet lama agar riwayatnya tetap tersedia.
-- **Transfer.** Catat perpindahan uang antardompet satu kali. Misalnya, isi GoPay Rp50.000 dari BNI dengan biaya Rp1.000. Saldo BNI turun Rp51.000, GoPay naik Rp50.000, dan hanya Rp1.000 yang masuk pengeluaran.
+- **Transfer.** Lewat **+ → Transfer**, masukkan nominal yang diterima dompet tujuan. Biaya admin ditambahkan ke jumlah yang keluar. Untuk transfer Rp50.000 dengan admin Rp1.000, dompet asal berkurang Rp51.000.
 - **Utang dan piutang.** Pilih **+ → Utang / Piutang**. Gunakan **Utang** saat kamu meminjam dan **Piutang** saat kamu meminjamkan. Isi nama, nominal, dan tanggal jatuh tempo jika ada. Pantau sisa pinjaman di **Profil**, lalu catat cicilan atau pelunasan.
 
 Jika uang pinjaman sudah termasuk dalam saldo awal, centang **Pinjaman lama, sudah masuk saldo** agar saldo tidak berubah dua kali. Pencairan dan pembayaran pinjaman memengaruhi saldo dompet, tetapi **tidak masuk anggaran harian maupun laporan pemasukan dan pengeluaran**.
+
+### Top up dengan biaya admin
+
+Pastikan kedua dompet sudah aktif di **Profil → Dompet**. Ketik atau ucapkan `Top up GoPay 100k pakai tunai admin 2k`. Bisa juga isi keterangan `Top up GoPay` di formulir pengeluaran atau impor struk yang mencantumkan tujuan top up dengan jelas.
+
+Untuk **top up**, masukkan **total yang dibayar termasuk admin**. Jika kamu menyerahkan Rp100.000 tunai dengan admin Rp2.000, GoPay menerima Rp98.000. Hanya Rp2.000 yang mengurangi total uang dan anggaran harian. Tanpa admin, seluruh Rp100.000 berpindah.
+
+Periksa dompet asal, tujuan, dan jumlah bersih sebelum menyimpan. Trackxie mencatat perpindahan saldo antardompet milikmu. Pembayaran sebenarnya tetap kamu lakukan sendiri.
 
 ## Riwayat dan statistik
 
@@ -101,6 +126,12 @@ Trackxie adalah aplikasi web yang bisa dipasang langsung dari browser. Buka [tra
 | Windows | Di Chrome atau Edge, pilih ikon pemasangan di bilah alamat atau opsi instal aplikasi di menu browser. |
 
 Masuk dengan akun yang sama di tiap perangkat. Jika memakai email, minta tautan baru di perangkat itu dan buka di browser yang memulai login. **Tidak perlu mengisi saldo awal lagi.**
+
+### Pembaruan otomatis
+
+Saat online, aplikasi memeriksa versi baru ketika kembali aktif, saat koneksi pulih, dan setiap 15 menit selama terbuka di layar. Tiap tab memuat versi baru otomatis saat aman dan kembali ke menu terakhir. Selesaikan formulir atau tunggu penyimpanan dan kesempatan **Urungkan** berakhir. Jika unduhan gagal, versi lama tetap bisa dipakai.
+
+Jika kamu masih memakai versi dengan tombol **Muat ulang**, selesaikan catatan lalu tutup dan buka kembali aplikasi sekali setelah rilis ini.
 
 ## Sinkronisasi, privasi, dan cadangan
 

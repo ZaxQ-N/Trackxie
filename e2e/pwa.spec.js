@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test'
 import {localData} from '../src/finance.js'
 import {createHash} from 'node:crypto'
+import {readFileSync,writeFileSync} from 'node:fs'
 
 test.use({viewport:{width:360,height:800},hasTouch:true,isMobile:true})
 
@@ -299,24 +300,79 @@ test('sesi habis saat offline menutup data dan formulir terbuka',async({page,con
   await expect(page.locator('#total')).toBeEmpty()
 })
 
-test('pembaruan menunggu formulir ditutup, cache lama dibersihkan',async({page})=>{
+test('pembaruan otomatis per tab menunggu formulir dan Urungkan tanpa klik',async({page,context})=>{
+  const file='.superpowers/test-v2/sw.js'
+  const worker=readFileSync(file,'utf8')
+  const next=worker.replace(/cacheName="trackxie-\d+"/,'cacheName="trackxie-next"')
   await page.goto('/')
-  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
-  const oldCache='trackxie-obsolete'
-  await page.evaluate(key=>caches.open(key).then(()=>true),oldCache)
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  expect(await page.evaluate(()=>performance.getEntriesByType('navigation')[0].type)).toBe('navigate')
+  await page.evaluate(async()=>{
+    const cache=await caches.open((await caches.keys())[0])
+    await cache.put('/assets/ocr-old.js',new Response('old module'))
+  })
+  const tab=await context.newPage()
+  await tab.goto('/')
+  await tab.click('[data-view=settings]')
   await page.click('#income')
   await page.fill('[name=amount]','7777')
-  await page.evaluate(()=>navigator.serviceWorker.register('/sw-next.js').then(()=>true))
-  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting)
-  await expect(page.locator('#toast')).toBeHidden()
-  await expect(page.locator('[name=amount]')).toHaveValue('7777')
-  await page.click('#cancel')
-  await expect(page.locator('#undo')).toHaveText('Muat ulang')
-  await page.click('#undo')
-  await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw-next.js'))
-  await expect(page.locator('#total')).toHaveText('Rp0')
-  await expect.poll(()=>page.evaluate(()=>caches.keys())).toContain('trackxie-next')
-  await expect.poll(()=>page.evaluate(()=>caches.keys())).not.toContain(oldCache)
+  await page.fill('[name=memo]','Uang saku')
+  try{
+    writeFileSync(file,next)
+    const updated=tab.waitForEvent('load',{timeout:10000})
+    await tab.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    await updated
+    await expect(tab.locator('#settings')).toBeVisible()
+    expect(await page.evaluate(()=>fetch('/assets/ocr-old.js').then(r=>r.text()))).toBe('old module')
+    await expect(page.locator('#toast')).toBeHidden()
+    await expect(page.locator('[name=amount]')).toHaveValue('7777')
+    await expect(page.locator('[name=memo]')).toHaveValue('Uang saku')
+    const resumed=page.waitForEvent('load',{timeout:12000})
+    await page.click('#save')
+    await page.click('#rows button')
+    page.once('dialog',dialog=>dialog.accept())
+    await page.click('#remove')
+    await expect(page.locator('#undo')).toHaveText('Urungkan')
+    await expect(page.locator('#undo')).toBeVisible()
+    await page.click('#undo')
+    await resumed
+    await expect(page.locator('#total')).toHaveText('Rp7.777')
+    await expect(page.locator('#rows button')).toHaveCount(1)
+    expect(await page.evaluate(()=>caches.keys())).toEqual(['trackxie-next'])
+  }finally{writeFileSync(file,worker)}
+})
+
+test('versi tidak lengkap ditolak, pembaruan dicoba lagi saat online',async({page})=>{
+  const file='.superpowers/test-v2/sw.js'
+  const worker=readFileSync(file,'utf8')
+  const next=worker.replace(/cacheName="trackxie-\d+"/,'cacheName="trackxie-retry"')
+  await page.goto('/')
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  try{
+    // Duplicate URLs make cache.addAll reject the whole release.
+    writeFileSync(file,next.replace('const shell=[','const shell=["/",'))
+    const rejected=await page.evaluate(async()=>{
+      const reg=await navigator.serviceWorker.ready
+      const active=reg.active
+      return new Promise(resolve=>{
+        reg.onupdatefound=()=>{
+          const worker=reg.installing
+          worker.onstatechange=()=>{
+            if(worker.state==='redundant')resolve(reg.active===active)
+          }
+        }
+        window.dispatchEvent(new Event('online'))
+      })
+    })
+    expect(rejected).toBe(true)
+    await expect(page.locator('#total')).toHaveText('Rp0')
+    writeFileSync(file,next)
+    const loaded=page.waitForEvent('load',{timeout:10000})
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+    await loaded
+    await expect(page.locator('#total')).toHaveText('Rp0')
+    expect(await page.evaluate(()=>caches.keys())).toEqual(['trackxie-retry'])
+  }finally{writeFileSync(file,worker)}
 })
 
 test('foto struk 8 MP dengan orientasi EXIF dan gambar buram tetap perlu dikonfirmasi',async({page})=>{

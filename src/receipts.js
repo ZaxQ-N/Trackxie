@@ -1,5 +1,6 @@
 import {parseReceipt} from './ledger.js'
 import {expenseCategory} from './kamus.js'
+import {topUpPrefix} from './finance.js'
 
 const providers=/\b(go[ -]?pay|shopee[ -]?pay|ovo|dana|linkaja|bca|mybca|bni|wondr|brimo|bri|mandiri|livin|jago|seabank|blu|tunai|cash)\b/gi
 const aliases={brimo:'bri',mybca:'bca',wondr:'bni',livin:'mandiri',cash:'tunai'}
@@ -8,12 +9,17 @@ export function receiptDetails(text){
   const result=parseReceipt(text)
   if(result.blocked)return result
   const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
+  const topUps=lines.filter(line=>topUpPrefix.test(line))
+  if(!result.memo&&topUps.length===1){
+    const target=topUps[0].replace(topUpPrefix,'').replace(/\s+berhasil$/i,'').trim()
+    if(/^(go[ -]?pay|shopee[ -]?pay|ovo|dana|linkaja)$/i.test(target))result.memo='Top up '+target
+  }
   const source=[]
   for(const [i,line] of lines.entries()){
     const label=line.match(/^(metode pembayaran|dibayar dengan|sumber dana|payment method|dari rekening|bayar pakai)\b\s*:?\s*/i)
     if(label)source.push(line.slice(label[0].length)||lines[i+1]||'')
   }
-  const hints=source.length?source:
+  const hints=source.length||topUpPrefix.test(result.memo)?source:
     lines.filter(line=>!/\b(penerima|tujuan|merchant|transfer ke|bayar ke|saldo|sumber dana)\b/i.test(line))
   const brands=new Set(hints.join(' ').match(providers)?.map(value=>{
     const key=value.toLowerCase().replace(/[ -]/g,'')
